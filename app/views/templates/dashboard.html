@@ -278,4 +278,432 @@
                             {% for event in pending_events %}
                             <tr>
                                 <td>
-                                    <strong>{{ event.client.
+                                    <strong>{{ event.client.name if event.client else 'N/A' }}</strong><br>
+                                    <small style="color: var(--secondary);">{{ event.client.phone if event.client else '' }}</small>
+                                </td>
+                                <td>
+                                    {% if event.client and event.client.lgpd_consent %}
+                                        <span class="badge badge-enviado"><i class="fa-solid fa-shield-check"></i> Autorizado</span>
+                                    {% else %}
+                                        <span class="badge badge-falha"><i class="fa-solid fa-ban"></i> Sem Aceite</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ event.title }}</td>
+                                <td>{{ event.event_date.strftime('%d/%m/%Y') if event.event_date else 'Sem data' }}</td>
+                                <td>
+                                    <div id="msg-text-{{ event.id }}" class="msg-preview-box">{{ event.custom_message or '' }}</div>
+                                    <div id="msg-editor-{{ event.id }}" style="display: none;">
+                                        <textarea id="msg-input-{{ event.id }}" class="msg-edit-area" rows="4">{{ event.custom_message or '' }}</textarea>
+                                        <div style="margin-top: 6px; display: flex; gap: 6px;">
+                                            <button type="button" class="btn-sm btn-save-edit" data-event-id="{{ event.id }}" onclick="salvarEdicaoMensagem(this.dataset.eventId)">
+                                                <i class="fa-solid fa-check"></i> Salvar Texto
+                                            </button>
+                                            <button type="button" class="btn-sm btn-edit" data-event-id="{{ event.id }}" onclick="alternarEdicao(this.dataset.eventId, false)">
+                                                Fechar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="action-stack">
+                                        <button type="button" class="btn-sm btn-send" data-event-id="{{ event.id }}" onclick="aprovarEEnviar(this.dataset.eventId)">
+                                            <i class="fa-solid fa-paper-plane"></i> Aprovar &amp; Enviar
+                                        </button>
+                                        <button type="button" class="btn-sm btn-edit" data-event-id="{{ event.id }}" onclick="alternarEdicao(this.dataset.eventId, true)">
+                                            <i class="fa-solid fa-pen-to-square"></i> Editar Texto
+                                        </button>
+                                        <button type="button" class="btn-sm btn-cancel-msg" data-event-id="{{ event.id }}" onclick="cancelarMensagem(this.dataset.eventId)">
+                                            <i class="fa-solid fa-xmark"></i> Cancelar Envio
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--secondary); padding: 20px;">
+                                    Nenhuma mensagem aguardando aprovação no momento.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 4. GESTÃO DE CLIENTES E PRIVACIDADE (LGPD) -->
+        <div class="content-card" id="secao-clientes">
+            <div class="card-header">
+                <h3><i class="fa-solid fa-users"></i> Clientes Cadastrados &amp; Conformidade LGPD</h3>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Cliente</th>
+                            <th>Consentimento LGPD</th>
+                            <th>Agendamentos</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-mensagens">
+                        {% for client in clients %}
+                        <tr>
+                            <td>#{{ client.id }}</td>
+                            <td>
+                                <strong>{{ client.name }}</strong><br>
+                                <small style="color: var(--secondary);">{{ client.email }}</small><br>
+                                <small style="color: var(--secondary);"><i class="fa-brands fa-whatsapp"></i> {{ client.phone }}</small>
+                            </td>
+                            <td>
+                                {% if client.lgpd_consent %}
+                                    <span class="badge badge-enviado"><i class="fa-solid fa-check"></i> Autorizado</span><br>
+                                    <small style="color: var(--secondary); display: block; line-height: 1.4;">
+                                        <strong>Data/Hora:</strong> {{ client.lgpd_consent_at.strftime('%d/%m/%Y %H:%M') if client.lgpd_consent_at else 'Registrado' }}<br>
+                                        <strong>Origem:</strong> {{ client.lgpd_consent_source or 'Não informada' }}
+                                    </small>
+                                {% else %}
+                                    <span class="badge badge-falha"><i class="fa-solid fa-ban"></i> Bloqueado / Revogado</span><br>
+                                    <small style="color: var(--secondary); display: block; line-height: 1.4;">
+                                        {% if client.lgpd_revoked_at %}
+                                            <strong>Revogado em:</strong> {{ client.lgpd_revoked_at.strftime('%d/%m/%Y %H:%M') }}<br>
+                                            <strong>Origem:</strong> {{ client.lgpd_consent_source or 'Painel Web' }}
+                                        {% else %}
+                                            Sem aceite registrado no cadastro
+                                        {% endif %}
+                                    </small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if client.events %}
+                                    {% for event in client.events %}
+                                        <span class="badge {% if event.status == 'sent' %}badge-enviado{% elif event.status == 'canceled' %}badge-cancelado{% else %}badge-pendente{% endif %}">
+                                            <i class="fa-regular fa-bell"></i>
+                                            {{ event.title }}: {{ event.event_date.strftime('%d/%m/%Y') if event.event_date else 'Sem data' }}
+                                            ({{ event.advance_days }}d antes)
+                                        </span><br>
+                                    {% endfor %}
+                                {% else %}
+                                    <span style="color: var(--secondary); font-style: italic;">Sem eventos</span>
+                                {% endif %}
+                            </td>
+                            <td style="white-space: nowrap;">
+                                {% if client.lgpd_consent %}
+                                    <button type="button" class="btn-lgpd-toggle btn-revoke" data-client-id="{{ client.id }}" data-client-name="{{ client.name }}" onclick="alterarLGPD(this.dataset.clientId, false, this.dataset.clientName)">
+                                        <i class="fa-solid fa-user-slash"></i> Revogar LGPD
+                                    </button>
+                                {% else %}
+                                    <button type="button" class="btn-lgpd-toggle btn-grant" data-client-id="{{ client.id }}" data-client-name="{{ client.name }}" onclick="alterarLGPD(this.dataset.clientId, true, this.dataset.clientName)">
+                                        <i class="fa-solid fa-user-check"></i> Autorizar LGPD
+                                    </button>
+                                {% endif %}
+                                <button type="button" class="action-btn delete-btn" title="Excluir Cliente" data-client-id="{{ client.id }}" data-client-name="{{ client.name }}" onclick="excluirCliente(this.dataset.clientId, this.dataset.clientName)">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--secondary); padding: 25px;">
+                                Nenhum cliente cadastrado no momento.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 5. HISTÓRICO E AUDITORIA DE ENVIOS -->
+        <div class="content-card" id="secao-historico" style="border-left: 4px solid var(--status-aprovado);">
+            <div class="card-header">
+                <h3><i class="fa-solid fa-clock-rotate-left" style="color: var(--status-aprovado);"></i> Histórico e Auditoria de Envios (WhatsApp)</h3>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Data / Hora</th>
+                            <th>Destinatário</th>
+                            <th>Status</th>
+                            <th>Situação</th>
+                            <th>Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if message_logs %}
+                            {% for log in message_logs %}
+                            <tr>
+                                <td style="white-space: nowrap;">{{ log.attempted_at.strftime('%d/%m/%Y %H:%M:%S') }}</td>
+                                <td>
+                                    <strong>{{ log.recipient_name }}</strong><br>
+                                    <small style="color: var(--secondary);">{{ log.recipient_phone }}</small>
+                                </td>
+                                <td>
+                                    {% if log.status == 'sent' %}
+                                        <span class="badge badge-enviado"><i class="fa-solid fa-check-double"></i> Enviado</span>
+                                    {% elif log.status == 'blocked_lgpd' %}
+                                        <span class="badge badge-pendente"><i class="fa-solid fa-shield-halved"></i> Bloqueado LGPD</span>
+                                    {% elif log.status == 'canceled' %}
+                                        <span class="badge badge-cancelado"><i class="fa-solid fa-ban"></i> Cancelado</span>
+                                    {% else %}
+                                        <span class="badge badge-falha"><i class="fa-solid fa-triangle-exclamation"></i> Falha no Envio</span>
+                                    {% endif %}
+                                </td>
+                                <td class="log-detail-cell {{ 'log-text-error' if log.error_message else 'log-text-ok' }}">
+                                    {{ log.error_message or 'Mensagem entregue com sucesso no WhatsApp do cliente.' }}
+                                </td>
+                                <td>
+                                    {% if log.status in ['failed', 'blocked_lgpd'] and log.event_id %}
+                                        <button type="button" class="btn-sm btn-retry" data-log-id="{{ log.id }}" onclick="reenviarMensagem(this.dataset.logId)">
+                                            <i class="fa-solid fa-rotate-right"></i> Reenviar
+                                        </button>
+                                    {% else %}
+                                        <span style="color: var(--secondary); font-size: 0.8rem;">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: var(--secondary); padding: 20px;">
+                                    Nenhuma tentativa de envio registrada até o momento.
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    function toggleMenu() {
+        document.getElementById('nav-menu').classList.toggle('open');
+    }
+
+    function showScreenAlert(message, type = 'success') {
+        const box = document.getElementById('screen-alert');
+        const text = document.getElementById('screen-alert-text');
+        box.className = `screen-alert show ${type}`;
+        text.textContent = message;
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function hideScreenAlert() {
+        document.getElementById('screen-alert').classList.remove('show');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const savedMsg = sessionStorage.getItem('flash_message');
+        const savedType = sessionStorage.getItem('flash_type');
+        if (savedMsg) {
+            showScreenAlert(savedMsg, savedType || 'success');
+            sessionStorage.removeItem('flash_message');
+            sessionStorage.removeItem('flash_type');
+        }
+    });
+
+    function reloadWithMessage(message, type = 'success') {
+        sessionStorage.setItem('flash_message', message);
+        sessionStorage.setItem('flash_type', type);
+        window.location.reload();
+    }
+
+    function alternarEdicao(eventId, editing) {
+        document.getElementById(`msg-text-${eventId}`).style.display = editing ? 'none' : 'block';
+        document.getElementById(`msg-editor-${eventId}`).style.display = editing ? 'block' : 'none';
+    }
+
+    async function salvarEdicaoMensagem(eventId) {
+        const novoTexto = document.getElementById(`msg-input-${eventId}`).value;
+        try {
+            const response = await fetch(`/events/${eventId}/message`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ custom_message: novoTexto })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showScreenAlert(data.detail || 'Não foi possível salvar a alteração do texto.', 'error');
+                return;
+            }
+            reloadWithMessage(data.message || 'Mensagem atualizada com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Falha de comunicação ao tentar salvar a mensagem.', 'error');
+        }
+    }
+
+    async function cancelarMensagem(eventId) {
+        if (!confirm('Deseja cancelar este lembrete antes do envio?')) return;
+
+        try {
+            const response = await fetch(`/events/${eventId}/cancel`, { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok) {
+                showScreenAlert(data.detail || 'Não foi possível cancelar o lembrete.', 'error');
+                return;
+            }
+            reloadWithMessage(data.message || 'Envio cancelado com sucesso.', 'success');
+        } catch (error) {
+            showScreenAlert('Falha de comunicação ao tentar cancelar o envio.', 'error');
+        }
+    }
+
+    async function reenviarMensagem(logId) {
+        if (!confirm('Deseja tentar reenviar esta mensagem agora?')) return;
+
+        try {
+            const response = await fetch(`/events/logs/${logId}/retry`, { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok) {
+                reloadWithMessage(data.detail || 'Não foi possível reenviar a mensagem.', 'error');
+                return;
+            }
+            reloadWithMessage(data.message || 'Mensagem reenviada com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Falha de comunicação ao tentar reenviar a mensagem.', 'error');
+        }
+    }
+
+    document.getElementById('form-cliente').addEventListener('submit', async function(event) {
+        event.preventDefault();
+        const submitBtn = event.target.querySelector('button[type="submit"]');
+        const originalBtnText = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+
+        try {
+            const hasConsent = document.getElementById('lgpd-consent').checked;
+            const consentSource = document.getElementById('lgpd-source').value;
+
+            const clientResponse = await fetch('/clients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById('nome-cliente').value,
+                    email: document.getElementById('email-cliente').value,
+                    phone: document.getElementById('phone-cliente').value,
+                    lgpd_consent: hasConsent,
+                    lgpd_consent_source: hasConsent ? consentSource : null
+                })
+            });
+
+            const clientData = await clientResponse.json();
+            if (!clientResponse.ok) {
+                showScreenAlert(clientData.detail || 'Não foi possível cadastrar o cliente. Verifique os dados informados.', 'error');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
+                return;
+            }
+
+            const eventDateVal = document.getElementById('event-date').value;
+            if (eventDateVal) {
+                const eventResponse = await fetch('/events', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        title: document.getElementById('event-title').value || 'Aniversário',
+                        event_date: eventDateVal,
+                        advance_days: parseInt(document.getElementById('advance-days').value) || 7,
+                        custom_message: document.getElementById('custom-message').value || null,
+                        client_id: clientData.id
+                    })
+                });
+
+                if (!eventResponse.ok) {
+                    reloadWithMessage('Cliente cadastrado, mas não foi possível salvar o agendamento do evento.', 'error');
+                    return;
+                }
+            }
+
+            reloadWithMessage('Cliente e agendamento salvos com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Erro de conexão com o servidor. Tente novamente.', 'error');
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnText;
+        }
+    });
+
+    async function alterarLGPD(clientId, consent, clientName) {
+        const acao = consent ? 'autorizar o envio de mensagens para' : 'revogar o consentimento LGPD de';
+        if (!confirm(`Deseja ${acao} "${clientName}"?`)) return;
+
+        try {
+            const response = await fetch(`/clients/${clientId}/lgpd`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    consent: consent,
+                    source: consent ? 'Reautorizado via Painel Web' : 'Revogado via Painel Web'
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showScreenAlert(data.detail || 'Não foi possível atualizar a autorização LGPD.', 'error');
+                return;
+            }
+            reloadWithMessage('Autorização de privacidade (LGPD) atualizada com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Erro de conexão ao atualizar a autorização LGPD.', 'error');
+        }
+    }
+
+    async function excluirCliente(clientId, clientName) {
+        if (!confirm(`Tem certeza que deseja excluir o cliente "${clientName}" e todos os seus agendamentos?`)) return;
+
+        try {
+            const response = await fetch(`/clients/${clientId}`, { method: 'DELETE' });
+            if (!response.ok) {
+                showScreenAlert('Não foi possível excluir o cliente.', 'error');
+                return;
+            }
+            reloadWithMessage('Cliente e agendamentos removidos com sucesso.', 'success');
+        } catch (error) {
+            showScreenAlert('Erro de conexão ao excluir cliente.', 'error');
+        }
+    }
+
+    async function aprovarEEnviar(eventId) {
+        if (!confirm('Deseja aprovar e enviar esta mensagem via WhatsApp agora?')) return;
+
+        try {
+            const response = await fetch(`/events/${eventId}/approve-and-send`, { method: 'POST' });
+            const result = await response.json();
+
+            if (!response.ok) {
+                reloadWithMessage(result.detail || 'Não foi possível enviar a mensagem.', 'error');
+                return;
+            }
+
+            reloadWithMessage(result.message || 'Mensagem enviada com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Falha de comunicação com o servidor ao enviar mensagem.', 'error');
+        }
+    }
+
+    async function gerarMensagensIA(event) {
+        const btn = event.currentTarget;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processando IA...';
+        btn.disabled = true;
+
+        try {
+            const response = await fetch('/events/trigger-scheduler', { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok) {
+                showScreenAlert(data.detail || 'Não foi possível gerar as mensagens no momento.', 'error');
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                return;
+            }
+            reloadWithMessage(data.message || 'Mensagens preparadas com sucesso!', 'success');
+        } catch (error) {
+            showScreenAlert('Erro de conexão ao solicitar geração de mensagens.', 'error');
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    }
+    </script>
+</body>
+</html>
