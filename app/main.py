@@ -7,12 +7,10 @@ from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
+from sqlalchemy import text
 
-# Define o caminho absoluto para o arquivo .env na raiz do projeto
 BASE_DIR = Path(__file__).resolve().parent.parent
 env_path = BASE_DIR / ".env"
-
-# Carrega o .env local caso exista (sem sobrescrever variáveis já definidas no Render)
 load_dotenv(dotenv_path=env_path, override=False)
 
 logging.basicConfig(level=logging.INFO)
@@ -23,9 +21,17 @@ from app.controllers import client_controller, event_controller
 from app.views import dashboard_view
 from app.database.session import engine
 from app.database.base import Base
+from app.models.message_log_model import MessageLog  # Garante criação da tabela message_logs
 from app.services.scheduler_service import start_scheduler
 
 Base.metadata.create_all(bind=engine)
+
+# Migração leve para adicionar colunas LGPD na tabela clients existente sem perda de dados
+with engine.begin() as conn:
+    conn.execute(text("ALTER TABLE clients ADD COLUMN IF NOT EXISTS lgpd_consent BOOLEAN NOT NULL DEFAULT FALSE"))
+    conn.execute(text("ALTER TABLE clients ADD COLUMN IF NOT EXISTS lgpd_consent_at TIMESTAMP"))
+    conn.execute(text("ALTER TABLE clients ADD COLUMN IF NOT EXISTS lgpd_consent_source VARCHAR"))
+    conn.execute(text("ALTER TABLE clients ADD COLUMN IF NOT EXISTS lgpd_revoked_at TIMESTAMP"))
 
 app = FastAPI(
     title="Delícias da Eli - Gestão de Eventos e Clientes",
@@ -33,13 +39,12 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configura pasta de templates (verifica app/views/templates ou app/templates)
 templates_dir = BASE_DIR / "app" / "views" / "templates"
 if not templates_dir.exists():
     templates_dir = BASE_DIR / "app" / "templates"
 templates = Jinja2Templates(directory=str(templates_dir))
 
-# Middleware global de proteção de rotas: exige login para acessar qualquer página/API protegida
+
 @app.middleware("http")
 async def auth_guard_middleware(request: Request, call_next):
     public_paths = ("/login", "/logout", "/static", "/favicon.ico")
@@ -53,7 +58,7 @@ async def auth_guard_middleware(request: Request, call_next):
 
     return await call_next(request)
 
-# Ativa sessões assinadas por cookie (deve ficar abaixo do auth_guard_middleware para executar antes dele)
+
 app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
 
 static_dir = BASE_DIR / "app" / "views" / "static"
@@ -78,7 +83,6 @@ async def startup_event():
     logger.info(f"-> WhatsApp Token configurado: {'SIM' if whatsapp_token else 'NÃO'}")
     logger.info(f"-> WhatsApp Phone ID configurado: {'SIM' if phone_id else 'NÃO'}")
 
-    # Inicia a rotina automática em background (APScheduler)
     try:
         start_scheduler()
     except Exception as e:
@@ -96,8 +100,8 @@ async def root(request: Request):
 async def login_page(request: Request):
     if request.session.get("authenticated"):
         return RedirectResponse(url="/dashboard", status_code=302)
-    #return templates.TemplateResponse("login.html", {"request": request, "error": None})
     return templates.TemplateResponse(request, "login.html", {"error": None})
+
 
 @app.post("/login", response_class=HTMLResponse)
 async def login_submit(
@@ -115,7 +119,7 @@ async def login_submit(
         "login.html",
         {"error": "Usuário ou senha inválidos."},
         status_code=401,
-)
+    )
 
 
 @app.get("/logout")

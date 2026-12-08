@@ -8,25 +8,26 @@ import logging
 from app.database.session import get_db
 from app.models.client_model import Client
 from app.models.event_model import Event
+from app.models.message_log_model import MessageLog
 
 logger = logging.getLogger("uvicorn")
 
 router = APIRouter(tags=["Dashboard"])
 
-# Aponta dinamicamente para 'app/views/templates'
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
+
 @router.get("/dashboard", response_class=HTMLResponse)
 async def read_dashboard(request: Request, db: Session = Depends(get_db)):
     """
-    Carrega os dados para renderização do painel principal (Dashboard).
+    Carrega clientes, eventos, mensagens pendentes e histórico de envios (auditoria).
     """
-    clients = db.query(Client).all()
+    clients = db.query(Client).order_by(Client.id.desc()).all()
     events = db.query(Event).options(joinedload(Event.client)).all()
-    
+
     pending_events = (
         db.query(Event)
         .options(joinedload(Event.client))
@@ -35,7 +36,17 @@ async def read_dashboard(request: Request, db: Session = Depends(get_db)):
         .all()
     )
 
-    logger.info(f"[Dashboard] {len(clients)} clientes e {len(pending_events)} mensagens pendentes carregadas.")
+    message_logs = (
+        db.query(MessageLog)
+        .order_by(MessageLog.attempted_at.desc())
+        .limit(50)
+        .all()
+    )
+
+    logger.info(
+        f"[Dashboard] {len(clients)} clientes, {len(pending_events)} pendentes "
+        f"e {len(message_logs)} logs carregados."
+    )
 
     return templates.TemplateResponse(
         request=request,
@@ -43,6 +54,7 @@ async def read_dashboard(request: Request, db: Session = Depends(get_db)):
         context={
             "clients": clients,
             "events": events,
-            "pending_events": pending_events
-        }
+            "pending_events": pending_events,
+            "message_logs": message_logs,
+        },
     )
