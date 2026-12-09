@@ -19,7 +19,7 @@ class EvolutionService:
         event_name: str = "Evento Especial", 
         event_date: str = "breve", 
         custom_message: str = "",
-        template_name: str = "lembrete_evento", 
+        template_name: str = "lembrete_agendamento_eli", 
         language_code: str = "pt_BR"
     ) -> dict:
         """
